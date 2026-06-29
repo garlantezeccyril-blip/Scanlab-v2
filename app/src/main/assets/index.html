@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pine Atelier V2 - Ultimate</title>
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        :root {
+            --bg: #080a0f;
+            --panel: #0d1117;
+            --panel-secondary: #0f172a;
+            --border: #1e293b;
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent: #4f46e5;
+            --accent-hover: #4338ca;
+            --accent-light: #818cf8;
+            --up: #34d399;
+            --down: #fb7185;
+            --keyword: #c084fc;
+            --function: #818cf8;
+            --string: #34d399;
+            --number: #fb923c;
+            --comment: #64748b;
+        }
+        * { box-sizing: border-box; }
+        body { 
+            margin: 0; padding: 0; background-color: var(--bg); color: var(--text);
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+        .header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 24px 20px 16px 20px; background-color: var(--bg);
+        }
+        .header h1 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); letter-spacing: -0.025em; }
+        .header h1 span { color: var(--accent-light); font-weight: 900; }
+        .header-controls { display: flex; gap: 12px; align-items: center; }
+        select, input, textarea {
+            background-color: var(--panel-secondary); color: var(--text); border: 1px solid var(--border);
+            padding: 8px 12px; border-radius: 12px; font-size: 12px; outline: none; font-weight: 500;
+        }
+        button { 
+            background-color: var(--accent); color: white; border: none; cursor: pointer; font-weight: 600; 
+            padding: 8px 16px; border-radius: 12px; font-size: 13px;
+            box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.3); transition: transform 0.1s;
+        }
+        button:hover { background-color: var(--accent-hover); }
+        button:active { transform: scale(0.95); }
+        .main { display: flex; flex: 1; min-height: 0; flex-direction: column; padding: 0 16px 16px 16px; gap: 16px; }
+        @media (min-width: 768px) { .main { flex-direction: row; } }
+        .chart-section { flex: 2; display: flex; flex-direction: column; gap: 16px; }
+        #chart { flex: 1; width: 100%; position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); background-color: var(--panel); }
+        .stats-bar {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+        }
+        .stats-bar > div {
+            background-color: var(--panel-secondary); border-radius: 12px; padding: 12px; border: 1px solid var(--border);
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        .stats-bar > div > span:first-child, .stat-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; }
+        .stats-bar > div > span:last-child, .stat-val { font-size: 14px; font-weight: 600; }
+        .sidebar { flex: 1; display: flex; flex-direction: column; min-width: 300px; gap: 8px; }
+        .tabs { display: flex; gap: 4px; margin-bottom: 4px; }
+        .tab { 
+            flex: 1; padding: 12px; text-align: center; cursor: pointer; font-size: 14px; font-weight: 500; 
+            background: transparent; border-bottom: 2px solid transparent; color: var(--text-muted); border-radius: 8px 8px 0 0;
+            transition: all 0.2s;
+        }
+        .tab.active { color: var(--accent-light); border-bottom-color: var(--accent); background-color: rgba(79, 70, 229, 0.05); }
+        .tab-content { flex: 1; display: none; flex-direction: column; overflow: hidden; position: relative; border-radius: 16px; border: 1px solid var(--border); background-color: var(--panel); }
+        .tab-content.active { display: flex; }
+        
+        /* Pro Editor */
+        .editor-container { flex: 1; display: flex; position: relative; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 12px; line-height: 1.6; background: var(--panel); }
+        .line-numbers { padding: 16px 8px; background: var(--panel); color: var(--comment); text-align: right; border-right: 1px solid var(--border); user-select: none; width: 40px; overflow: hidden; font-family: inherit; font-size: 10px; line-height: inherit; }
+        .editor-wrapper { flex: 1; position: relative; overflow: auto; }
+        #editing, #highlighting { margin: 0; padding: 16px; border: none; width: 100%; min-height: 100%; font-family: inherit; font-size: inherit; line-height: inherit; background: transparent; white-space: pre; overflow-wrap: normal; overflow-x: scroll; box-sizing: border-box; }
+        #editing { position: absolute; top: 0; left: 0; color: transparent; caret-color: #fff; z-index: 2; outline: none; resize: none; overflow: hidden; }
+        #highlighting { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; color: var(--text); }
+        .hl-kw { color: var(--keyword); }
+        .hl-fn { color: var(--function); font-weight: bold; }
+        .hl-str { color: var(--string); }
+        .hl-num { color: var(--number); }
+        .hl-com { color: var(--comment); font-style: italic; }
+
+        /* AI Tab */
+        .ai-panel { padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; flex: 1; }
+        .ai-panel label { font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .ai-panel textarea { width: 100%; height: 100px; resize: vertical; }
+        #ai-response { flex: 1; background: var(--bg); padding: 12px; border-radius: 12px; overflow-y: auto; font-family: monospace; font-size: 12px; white-space: pre-wrap; border: 1px solid var(--border); }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Pine Atelier <span>V2</span></h1>
+        <div class="header-controls">
+            <select id="symbol"><option value="BTCUSDT">BTC/USDT</option><option value="ETHUSDT">ETH/USDT</option><option value="SOLUSDT">SOL/USDT</option></select>
+            <select id="interval"><option value="1h">1H</option><option value="4h">4H</option><option value="1d">1D</option></select>
+            <button onclick="runBacktest()" id="run-btn">Backtest</button>
+        </div>
+    </div>
+    <div class="main">
+        <div class="chart-section">
+            <div id="chart"></div>
+            <div class="stats-bar">
+                <div><span class="stat-label">Trades</span><span id="stat-trades" class="stat-val">0</span></div>
+                <div><span class="stat-label">Win Rate</span><span id="stat-winrate" class="stat-val">0%</span></div>
+                <div><span class="stat-label">Profit</span><span id="stat-profit" class="stat-val" style="color:var(--text)">$0.00</span></div>
+            </div>
+        </div>
+        <div class="sidebar">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('editor')">Éditeur</div>
+                <div class="tab" onclick="switchTab('ai')">IA (Groq/Gemini)</div>
+            </div>
+            <div id="tab-editor" class="tab-content active">
+                <div class="editor-container">
+                    <div id="line-numbers" class="line-numbers">1</div>
+                    <div class="editor-wrapper">
+                        <pre id="highlighting" aria-hidden="true"><code id="highlighting-content"></code></pre>
+                        <textarea id="editing" spellcheck="false" oninput="updateEditor()" onscroll="syncScroll()">//@version=5
+strategy("Cross EMA", overlay=true)
+
+// Simulation Pine Script v5
+fast = ta.ema(close, 9)
+slow = ta.ema(close, 21)
+
+if (fast > slow)
+    strategy.entry("Long", strategy.long)
+
+if (fast < slow)
+    strategy.entry("Short", strategy.short)
+</textarea>
+                    </div>
+                </div>
+            </div>
+            <div id="tab-ai" class="tab-content">
+                <div class="ai-panel">
+                    <div>
+                        <label>Fournisseur IA</label>
+                        <select id="ai-provider" style="width:100%">
+                            <option value="groq">Groq (Llama 3.3 70b)</option>
+                            <option value="gemini">Google Gemini (1.5 Pro)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Clé API</label>
+                        <input type="password" id="ai-key" placeholder="Entrez votre clé API..." style="width:100%">
+                    </div>
+                    <div>
+                        <label>Prompt</label>
+                        <textarea id="ai-prompt" placeholder="Ex: Crée une stratégie basée sur le croisement RSI et MACD..."></textarea>
+                    </div>
+                    <button onclick="generateStrategy()">Générer la stratégie</button>
+                    <div id="ai-response"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- UI & Editor Logic ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector(`.tab[onclick="switchTab('${tabId}')"]`).classList.add('active');
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+        }
+
+        const editing = document.getElementById('editing');
+        const highlighting = document.getElementById('highlighting-content');
+        const lineNumbers = document.getElementById('line-numbers');
+
+        function updateEditor() {
+            let text = editing.value;
+            // Line numbers
+            const lines = text.split('\n').length;
+            lineNumbers.innerHTML = Array(lines).fill(0).map((_, i) => i + 1).join('<br>');
+            
+            // Syntax Highlighting
+            text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            // Comments
+            text = text.replace(/(\/\/.*)/g, '<span class="hl-com">$1</span>');
+            // Keywords
+            text = text.replace(/\b(strategy|plot|if|else|for|while|var|varip|true|false)\b/g, '<span class="hl-kw">$1</span>');
+            // ta. functions
+            text = text.replace(/\b(ta\.[a-zA-Z0-9_]+)\b/g, '<span class="hl-fn">$1</span>');
+            // Strings
+            text = text.replace(/("[^"]*")/g, '<span class="hl-str">$1</span>');
+            // Numbers
+            text = text.replace(/\b(\d+(\.\d+)?)\b/g, '<span class="hl-num">$1</span>');
+            
+            highlighting.innerHTML = text;
+        }
+
+        function syncScroll() {
+            document.getElementById('highlighting').scrollTop = editing.scrollTop;
+            document.getElementById('highlighting').scrollLeft = editing.scrollLeft;
+            lineNumbers.scrollTop = editing.scrollTop;
+        }
+        updateEditor(); // init
+
+        // --- Chart & Data Logic ---
+        const chart = LightweightCharts.createChart(document.getElementById('chart'), {
+            layout: { background: { type: 'solid', color: '#0d1117' }, textColor: '#94a3b8' },
+            grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+            timeScale: { timeVisible: true, secondsVisible: false }
+        });
+        
+        const candleSeries = chart.addCandlestickSeries({
+            upColor: '#34d399', downColor: '#fb7185', borderVisible: false, wickUpColor: '#34d399', wickDownColor: '#fb7185'
+        });
+        const volumeSeries = chart.addHistogramSeries({
+            color: '#34d399', priceFormat: { type: 'volume' }, priceScaleId: '', scaleMargins: { top: 0.8, bottom: 0 }
+        });
+
+        let rawKlines = [];
+
+        async function fetchBinanceData() {
+            const sym = document.getElementById('symbol').value;
+            const int = document.getElementById('interval').value;
+            document.getElementById('run-btn').innerText = "Chargement...";
+            try {
+                const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${int}&limit=1000`);
+                const data = await res.json();
+                rawKlines = data.map(d => ({
+                    time: d[0] / 1000,
+                    open: parseFloat(d[1]),
+                    high: parseFloat(d[2]),
+                    low: parseFloat(d[3]),
+                    close: parseFloat(d[4]),
+                    volume: parseFloat(d[5])
+                }));
+                candleSeries.setData(rawKlines);
+                volumeSeries.setData(rawKlines.map(k => ({
+                    time: k.time, value: k.volume, color: k.close >= k.open ? 'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)'
+                })));
+            } catch (e) {
+                alert("Erreur réseau Binance");
+            }
+            document.getElementById('run-btn').innerText = "Backtest";
+        }
+        
+        window.addEventListener('resize', () => chart.resize(document.getElementById('chart').clientWidth, document.getElementById('chart').clientHeight));
+        fetchBinanceData();
+
+        // --- TA Library & Engine ---
+        const ta = {
+            sma: (src, len) => {
+                if (src.length < len) return NaN;
+                let sum = 0; for(let i=0; i<len; i++) sum += src[src.length - 1 - i];
+                return sum / len;
+            },
+            ema: (src, len) => {
+                if (src.length < len) return NaN;
+                let mult = 2 / (len + 1);
+                let ema = src[src.length - len]; // seed
+                for (let i = src.length - len + 1; i < src.length; i++) {
+                    ema = (src[i] - ema) * mult + ema;
+                }
+                return ema;
+            },
+            rsi: (src, len) => {
+                if (src.length <= len) return NaN;
+                let gains = 0, losses = 0;
+                for (let i = src.length - len; i < src.length; i++) {
+                    let diff = src[i] - src[i-1];
+                    if (diff > 0) gains += diff; else losses -= diff;
+                }
+                let rs = (gains / len) / (losses / len);
+                return 100 - (100 / (1 + rs));
+            }
+        };
+
+        // --- Transpiler & Backtest Runner ---
+        async function runBacktest() {
+            if (rawKlines.length === 0) await fetchBinanceData();
+            
+            let pine = editing.value;
+            let js = pine
+                .replace(/\/\/.*$/gm, '') 
+                .replace(/strategy\([^)]*\)/g, '')
+                .replace(/strategy\.long/g, '"long"')
+                .replace(/strategy\.short/g, '"short"')
+                .replace(/strategy\.entry\(([^,]+),\s*([^)]+)\)/g, 'api.entry($1, $2)')
+                .replace(/([a-zA-Z0-9_]+)\[([0-9]+)\]/g, '$1[$1.length - 1 - $2]')
+                .replace(/and/g, '&&').replace(/or/g, '||');
+
+            let declaredCode = "";
+            let vars = new Set();
+            js.split('\n').forEach(line => {
+                let m = line.match(/^\s*([a-zA-Z0-9_]+)\s*=(.*)$/);
+                if (m && !vars.has(m[1])) {
+                    vars.add(m[1]); declaredCode += `let ${line}\n`;
+                } else {
+                    declaredCode += line + '\n';
+                }
+            });
+
+            let trades = [];
+            let position = null; 
+            let entryPrice = 0;
+            let profit = 0;
+            let wins = 0;
+
+            const api = {
+                entry: (id, dir) => {
+                    let price = rawKlines[barIndex].close;
+                    if (position !== dir) {
+                        if (position !== null) {
+                            let diff = position === 'long' ? (price - entryPrice) : (entryPrice - price);
+                            profit += diff;
+                            if (diff > 0) wins++;
+                        }
+                        position = dir;
+                        entryPrice = price;
+                        trades.push({
+                            time: rawKlines[barIndex].time,
+                            type: dir,
+                            price: price,
+                            label: id
+                        });
+                    }
+                }
+            };
+
+            let barIndex = 0;
+            for (let i = 50; i < rawKlines.length; i++) {
+                barIndex = i;
+                let history = rawKlines.slice(0, i + 1);
+                let close = history.map(h => h.close);
+                let open = history.map(h => h.open);
+                let high = history.map(h => h.high);
+                let low = history.map(h => h.low);
+                let volume = history.map(h => h.volume);
+
+                try {
+                    let fn = new Function('close', 'open', 'high', 'low', 'volume', 'ta', 'api', declaredCode);
+                    fn(close, open, high, low, volume, ta, api);
+                } catch (e) {
+                    if (i === 50) console.error("Transpilation error: ", e);
+                }
+            }
+
+            let markers = trades.map(t => ({
+                time: t.time,
+                position: t.type === 'long' ? 'belowBar' : 'aboveBar',
+                color: t.type === 'long' ? '#34d399' : '#fb7185',
+                shape: t.type === 'long' ? 'arrowUp' : 'arrowDown',
+                text: t.label || t.type.toUpperCase()
+            }));
+            candleSeries.setMarkers(markers);
+
+            document.getElementById('stat-trades').innerText = trades.length;
+            document.getElementById('stat-winrate').innerText = trades.length > 0 ? ((wins / trades.length) * 100).toFixed(1) + '%' : '0%';
+            let pColor = profit >= 0 ? 'var(--up)' : 'var(--down)';
+            document.getElementById('stat-profit').innerHTML = `<span style="color:${pColor}">$${profit.toFixed(2)}</span>`;
+        }
+
+        // --- AI Logic ---
+        async function generateStrategy() {
+            const provider = document.getElementById('ai-provider').value;
+            const key = document.getElementById('ai-key').value;
+            const prompt = document.getElementById('ai-prompt').value;
+            const out = document.getElementById('ai-response');
+            
+            if (!key) return out.innerText = "Erreur: Clé API requise.";
+            if (!prompt) return out.innerText = "Erreur: Prompt vide.";
+            out.innerText = "Génération en cours...";
+
+            const systemPrompt = "Tu es un expert financier. Retourne UNIQUEMENT du code Pine Script v5 valide. Pas d'explications.";
+            let pineCode = "";
+
+            try {
+                if (provider === 'groq') {
+                    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: [{role: "system", content: systemPrompt}, {role: "user", content: prompt}],
+                            temperature: 0.2
+                        })
+                    });
+                    const data = await res.json();
+                    if(data.error) throw new Error(data.error.message);
+                    pineCode = data.choices[0].message.content;
+                } else if (provider === 'gemini') {
+                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=${key}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: { temperature: 0.2 }
+                        })
+                    });
+                    const data = await res.json();
+                    if(data.error) throw new Error(data.error.message);
+                    pineCode = data.candidates[0].content.parts[0].text;
+                }
+
+                pineCode = pineCode.replace(/```pine\n/g, '').replace(/```\n?/g, '');
+                editing.value = pineCode;
+                updateEditor();
+                switchTab('editor');
+                out.innerText = "Génération réussie.";
+            } catch (e) {
+                out.innerText = "Erreur: " + e.message;
+            }
+        }
+    </script>
+</body>
+</html>
